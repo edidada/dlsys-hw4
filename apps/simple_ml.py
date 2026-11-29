@@ -110,7 +110,26 @@ def epoch_general_cifar10(dataloader, model, loss_fn=nn.SoftmaxLoss(), opt=None)
     """
     np.random.seed(4)
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    model.eval() if opt is None else model.train()
+    correct, count, total_loss = 0, 0, 0.0
+    for X, y in dataloader:
+        model_device = model.parameters()[0].device
+        X = ndl.Tensor(X, device=model_device, requires_grad=False)
+        y = ndl.Tensor(y, device=model_device, requires_grad=False)
+        if opt is not None:
+            opt.reset_grad()
+        logits = model(X)
+        loss = loss_fn(logits, y)
+        size = y.shape[0]
+        correct += int(np.sum(logits.numpy().argmax(axis=1) == y.numpy()))
+        total_loss += float(loss.numpy().reshape(-1)[0]) * size
+        count += size
+        if opt is not None:
+            loss.backward()
+            opt.step()
+    if count == 0:
+        raise ValueError("empty CIFAR loader")
+    return correct/count, total_loss/count
     ### END YOUR SOLUTION
 
 
@@ -134,7 +153,14 @@ def train_cifar10(model, dataloader, n_epochs=1, optimizer=ndl.optim.Adam,
     """
     np.random.seed(4)
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    if n_epochs <= 0:
+        raise ValueError("n_epochs must be positive")
+    opt = optimizer(model.parameters(), lr=lr, weight_decay=weight_decay)
+    criterion = loss_fn()
+    for epoch_index in range(n_epochs):
+        accuracy, loss = epoch_general_cifar10(dataloader, model, criterion, opt)
+        print(f"epoch={epoch_index} accuracy={accuracy:.8f} loss={loss:.8f}", flush=True)
+    return accuracy, loss
     ### END YOUR SOLUTION
 
 
@@ -153,7 +179,7 @@ def evaluate_cifar10(model, dataloader, loss_fn=nn.SoftmaxLoss):
     """
     np.random.seed(4)
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    return epoch_general_cifar10(dataloader, model, loss_fn())
     ### END YOUR SOLUTION
 
 

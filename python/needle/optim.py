@@ -25,7 +25,14 @@ class SGD(Optimizer):
 
     def step(self):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        for parameter in self.params:
+            if parameter.grad is None:
+                continue
+            gradient = ndl.Tensor(parameter.grad.numpy().astype(parameter.dtype),
+                                  device=parameter.device, dtype=parameter.dtype, requires_grad=False) + self.weight_decay * parameter.data
+            velocity = self.momentum * self.u.get(parameter, 0) + (1 - self.momentum) * gradient
+            self.u[parameter] = velocity.detach()
+            parameter.data = parameter.data - self.lr * self.u[parameter]
         ### END YOUR SOLUTION
 
     def clip_grad_norm(self, max_norm=0.25):
@@ -61,5 +68,17 @@ class Adam(Optimizer):
 
     def step(self):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.t += 1
+        for parameter in self.params:
+            if parameter.grad is None:
+                continue
+            gradient = ndl.Tensor(parameter.grad.numpy().astype(parameter.dtype),
+                                  device=parameter.device, dtype=parameter.dtype, requires_grad=False) + self.weight_decay * parameter.data
+            self.m[parameter] = (self.beta1 * self.m.get(parameter, 0)
+                                 + (1 - self.beta1) * gradient).detach()
+            self.v[parameter] = (self.beta2 * self.v.get(parameter, 0)
+                                 + (1 - self.beta2) * (gradient ** 2)).detach()
+            mean = self.m[parameter] / (1 - self.beta1 ** self.t)
+            variance = self.v[parameter] / (1 - self.beta2 ** self.t)
+            parameter.data = parameter.data - self.lr * mean / (variance ** 0.5 + self.eps)
         ### END YOUR SOLUTION

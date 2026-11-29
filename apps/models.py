@@ -11,12 +11,21 @@ class ResNet9(ndl.nn.Module):
     def __init__(self, device=None, dtype="float32"):
         super().__init__()
         ### BEGIN YOUR SOLUTION ###
-        raise NotImplementedError() ###
+        def conv_bn(cin, cout, kernel, stride):
+            return nn.Sequential(nn.Conv(cin, cout, kernel, stride=stride, device=device, dtype=dtype),
+                                 nn.BatchNorm2d(cout, device=device, dtype=dtype), nn.ReLU())
+        self.model = nn.Sequential(
+            conv_bn(3,16,7,4), conv_bn(16,32,3,2),
+            nn.Residual(nn.Sequential(conv_bn(32,32,3,1),conv_bn(32,32,3,1))),
+            conv_bn(32,64,3,2), conv_bn(64,128,3,2),
+            nn.Residual(nn.Sequential(conv_bn(128,128,3,1),conv_bn(128,128,3,1))),
+            nn.Flatten(), nn.Linear(128,128,device=device,dtype=dtype), nn.ReLU(),
+            nn.Linear(128,10,device=device,dtype=dtype))
         ### END YOUR SOLUTION
 
     def forward(self, x):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return self.model(x)
         ### END YOUR SOLUTION
 
 
