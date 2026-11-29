@@ -52,6 +52,10 @@ jobs:
         run: |
           set -o pipefail
           python -m pytest tests/hw4/test_cifar_ptb_data.py -v -rs --junitxml=results/original-tests.xml | tee results/original-tests.log
+      - name: Original ResNet9 CIFAR training regression
+        run: |
+          set -o pipefail
+          python -m pytest tests/hw4/test_conv.py -k train_cifar10 -v -rs --junitxml=results/cifar-training.xml | tee results/cifar-training.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
