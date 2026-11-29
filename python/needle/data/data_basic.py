@@ -54,18 +54,27 @@ class DataLoader:
         self.dataset = dataset
         self.shuffle = shuffle
         self.batch_size = batch_size
+        if batch_size is None or batch_size <= 0:
+            raise ValueError("batch_size must be positive")
         if not self.shuffle:
             self.ordering = np.array_split(np.arange(len(dataset)), 
                                            range(batch_size, len(dataset), batch_size))
 
     def __iter__(self):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        indices = np.random.permutation(len(self.dataset)) if self.shuffle else np.arange(len(self.dataset))
+        self.ordering = [indices[start:start + self.batch_size]
+                         for start in range(0, len(indices), self.batch_size)]
+        self.position = 0
         ### END YOUR SOLUTION
         return self
 
     def __next__(self):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if self.position >= len(self.ordering):
+            raise StopIteration
+        indices = self.ordering[self.position]
+        self.position += 1
+        return tuple(Tensor(array, requires_grad=False) for array in self.dataset[indices])
         ### END YOUR SOLUTION
 

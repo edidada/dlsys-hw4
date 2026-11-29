@@ -1,0 +1,49 @@
+name: CMU DLSys HW4
+on:
+  push:
+    branches: [edidada/hw4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: python
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned dependencies
+        run: >-
+          python -m pip install numpy==1.26.4 pytest==8.3.5 pybind11==2.13.6
+          git+https://github.com/dlsyscourse/mugrade.git@717e300a5c2ddc0c729746946f8dc9f0d1c0ecea
+      - name: Build native CPU backend
+        run: |
+          set -o pipefail
+          mkdir -p results
+          cmake -S . -B build -DPython_EXECUTABLE="$(command -v python)" -DCMAKE_DISABLE_FIND_PACKAGE_CUDA=TRUE 2>&1 | tee results/configure.log
+          cmake --build build --parallel 2 2>&1 | tee results/build.log
+      - name: Download complete public datasets
+        run: |
+          mkdir -p data/ptb
+          curl -fL --retry 2 --max-time 240 https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz -o data/cifar-10-python.tar.gz
+          echo 'c58f30108f718f92721af3b95e74349a  data/cifar-10-python.tar.gz' | md5sum -c -
+          tar -xzf data/cifar-10-python.tar.gz -C data
+          for split in train test valid; do
+            curl -fL --retry 2 --max-time 90 "https://raw.githubusercontent.com/wojzaremba/lstm/76870253cfca069477f06b7056af87f98490b6eb/data/ptb.$split.txt" -o "data/ptb/$split.txt"
+          done
+          sha256sum data/cifar-10-python.tar.gz data/ptb/*.txt > results/data-sha256.txt
+      - name: Original dataset tests with explicit CUDA skip reporting
+        run: |
+          set -o pipefail
+          python -m pytest tests/hw4/test_cifar_ptb_data.py -v -rs --junitxml=results/original-tests.xml | tee results/original-tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dlsys-hw4-cpu-results
+          path: results/

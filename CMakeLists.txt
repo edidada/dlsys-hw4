@@ -1,15 +1,15 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.10)
 project(needle C CXX)
-cmake_policy(SET CMP0146 OLD)
+if(POLICY CMP0146)
+  cmake_policy(SET CMP0146 OLD)
+endif()
 
 # find correct version of Python
-execute_process(COMMAND python3-config --prefix
-  OUTPUT_VARIABLE Python_ROOT_DIR)
 find_package(Python COMPONENTS Development Interpreter REQUIRED)
 include_directories(${Python_INCLUDE_DIRS})
 
 # find pybind
-execute_process(COMMAND python3 -m pybind11 --cmakedir
+execute_process(COMMAND ${Python_EXECUTABLE} -m pybind11 --cmakedir
   RESULT_VARIABLE __pybind_exit_code
   OUTPUT_VARIABLE __pybind_path
   OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -53,7 +53,7 @@ endif()
 ####################
 ### CUDA BACKEND ###
 ####################
-find_package(CUDA)
+find_package(CUDA QUIET)
 if(CUDA_FOUND)
   message(STATUS "Found cuda, building cuda backend")
 
@@ -61,12 +61,13 @@ if(CUDA_FOUND)
   list(APPEND LINKER_LIBS ${CUDA_CUDART_LIBRARY})
 
   # invoke nvidia smi to detect if we really have a GPU
-  execute_process(COMMAND "nvidia-smi" ERROR_QUIET  RESULT_VARIABLE NV_RET)
+  execute_process(COMMAND "nvidia-smi" OUTPUT_QUIET ERROR_QUIET RESULT_VARIABLE NV_RET)
   if(NV_RET EQUAL "0")
     CUDA_SELECT_NVCC_ARCH_FLAGS(ARCH_FLAGS Auto)
   else()
-    # set to 3.7 the flag of K80
-    CUDA_SELECT_NVCC_ARCH_FLAGS(ARCH_FLAGS 3.7)
+    # no GPU visible: target the T4 (sm_75) that Colab GPU runtimes use;
+    # CUDA 12+ no longer supports the old K80 (sm_37) default
+    CUDA_SELECT_NVCC_ARCH_FLAGS(ARCH_FLAGS 7.5)
   endif()
 
   # set arch flags properly
@@ -83,6 +84,7 @@ if(CUDA_FOUND)
     CXX_VISIBILITY_PRESET "hidden"
     CUDA_VISIBILITY_PRESET "hidden"
 )
-
+else()
+  message(STATUS "CUDA not found, building the CPU backend only")
 endif()
 

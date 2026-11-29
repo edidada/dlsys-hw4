@@ -25,7 +25,10 @@ class Dictionary(object):
         Returns the word's unique ID.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if word not in self.word2idx:
+            self.word2idx[word] = len(self.idx2word)
+            self.idx2word.append(word)
+        return self.word2idx[word]
         ### END YOUR SOLUTION
 
     def __len__(self):
@@ -33,7 +36,7 @@ class Dictionary(object):
         Returns the number of unique words in the dictionary.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return len(self.idx2word)
         ### END YOUR SOLUTION
 
 
@@ -60,7 +63,13 @@ class Corpus(object):
         ids: List of ids
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        ids = []
+        with open(path, encoding="utf-8") as stream:
+            for line_number, line in enumerate(stream):
+                if max_lines is not None and line_number >= max_lines:
+                    break
+                ids.extend(self.dictionary.add_word(word) for word in line.split() + ["<eos>"])
+        return ids
         ### END YOUR SOLUTION
 
 
@@ -81,7 +90,10 @@ def batchify(data, batch_size, device, dtype):
     Returns the data as a numpy array of shape (nbatch, batch_size).
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    count = len(data) // batch_size
+    return np.asarray(data[:count * batch_size], dtype=dtype).reshape(batch_size, count).T
     ### END YOUR SOLUTION
 
 
@@ -105,5 +117,10 @@ def get_batch(batches, i, bptt, device=None, dtype=None):
     target - Tensor of shape (bptt*bs,) with cached data as NDArray
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    if bptt <= 0 or i < 0 or i >= len(batches) - 1:
+        raise ValueError("get_batch requires a positive length and a next-token target")
+    length = min(bptt, len(batches) - 1 - i)
+    data = Tensor(batches[i:i+length], device=device, dtype=dtype or "float32", requires_grad=False)
+    target = Tensor(batches[i+1:i+length+1].reshape(-1), device=device, dtype=dtype or "float32", requires_grad=False)
+    return data, target
     ### END YOUR SOLUTION
