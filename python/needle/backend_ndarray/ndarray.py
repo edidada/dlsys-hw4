@@ -1,3 +1,4 @@
+import builtins
 import math
 import operator
 from functools import reduce
@@ -245,73 +246,85 @@ class NDArray:
         return self.reshape((self.size,))
 
     def reshape(self, new_shape: tuple[int, ...]) -> "NDArray":
-        """
-        Reshape the matrix without copying memory.  This will return a matrix
-        that corresponds to a reshaped array but points to the same memory as
-        the original array.
+            """
+            Reshape the matrix without copying memory.  This will return a matrix
+            that corresponds to a reshaped array but points to the same memory as
+            the original array.
 
-        Raises:
-            ValueError if product of current shape is not equal to the product
-            of the new shape, or if the matrix is not compact.
+            Raises:
+                ValueError if product of current shape is not equal to the product
+                of the new shape, or if the matrix is not compact.
 
-        Args:
-            new_shape (tuple): new shape of the array
+            Args:
+                new_shape (tuple): new shape of the array
 
-        Returns:
-            NDArray : reshaped array; this will point to thep
-        """
+            Returns:
+                NDArray : reshaped array; this will point to the
+            """
 
-        ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+            ### BEGIN YOUR SOLUTION
+            if prod(new_shape) != self.size or not self.is_compact():
+                raise ValueError("reshape requires compact storage and equal element count")
+            return NDArray.make(new_shape, device=self.device, handle=self._handle,
+                                offset=self._offset)
         ### END YOUR SOLUTION
 
     def permute(self, new_axes: tuple[int, ...]) -> "NDArray":
-        """
-        Permute order of the dimensions.  new_axes describes a permuation of the
-        existing axes, so e.g.:
-          - If we have an array with dimension "BHWC" then .permute((0,3,1,2))
-            would convert this to "BCHW" order.
-          - For a 2D array, .permute((1,0)) would transpose the array.
-        Like reshape, this operation should not copy memory, but achieves the
-        permuting by just adjusting the shape/strides of the array.  That is,
-        it returns a new array that has the dimensions permuted as desired, but
-        which points to the same memroy as the original array.
+            """
+            Permute order of the dimensions.  new_axes describes a permuation of the
+            existing axes, so e.g.:
+              - If we have an array with dimension "BHWC" then .permute((0,3,1,2))
+                would convert this to "BCHW" order.
+              - For a 2D array, .permute((1,0)) would transpose the array.
+            Like reshape, this operation should not copy memory, but achieves the
+            permuting by just adjusting the shape/strides of the array.  That is,
+            it returns a new array that has the dimensions permuted as desired, but
+            which points to the same memroy as the original array.
 
-        Args:
-            new_axes (tuple): permuation order of the dimensions
+            Args:
+                new_axes (tuple): permuation order of the dimensions
 
-        Returns:
-            NDarray : new NDArray object with permuted dimensions, pointing
-            to the same memory as the original NDArray (i.e., just shape and
-            strides changed).
-        """
+            Returns:
+                NDarray : new NDArray object with permuted dimensions, pointing
+                to the same memory as the original NDArray (i.e., just shape and
+                strides changed).
+            """
 
-        ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+            ### BEGIN YOUR SOLUTION
+            if sorted(new_axes) != list(range(self.ndim)):
+                raise ValueError("axes must be a permutation")
+            return NDArray.make(tuple(self.shape[i] for i in new_axes),
+                                strides=tuple(self.strides[i] for i in new_axes),
+                                device=self.device, handle=self._handle, offset=self._offset)
         ### END YOUR SOLUTION
 
     def broadcast_to(self, new_shape: tuple[int, ...]) -> "NDArray":
-        """
-        Broadcast an array to a new shape.  new_shape's elements must be the
-        same as the original shape, except for dimensions in the self where
-        the size = 1 (which can then be broadcast to any size).  As with the
-        previous calls, this will not copy memory, and just achieves
-        broadcasting by manipulating the strides.
+            """
+            Broadcast an array to a new shape.  new_shape's elements must be the
+            same as the original shape, except for dimensions in the self where
+            the size = 1 (which can then be broadcast to any size).  As with the
+            previous calls, this will not copy memory, and just achieves
+            broadcasting by manipulating the strides.
 
-        Raises:
-            assertion error if new_shape[i] != shape[i] for all i where
-            shape[i] != 1
+            Raises:
+                assertion error if new_shape[i] != shape[i] for all i where
+                shape[i] != 1
 
-        Args:
-            new_shape (tuple): shape to broadcast to
+            Args:
+                new_shape (tuple): shape to broadcast to
 
-        Returns:
-            NDArray: the new NDArray object with the new broadcast shape; should
-            point to the same memory as the original array.
-        """
+            Returns:
+                NDArray: the new NDArray object with the new broadcast shape; should
+                point to the same memory as the original array.
+            """
 
-        ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+            ### BEGIN YOUR SOLUTION
+            assert len(new_shape) == self.ndim
+            assert all(old == new or old == 1 for old, new in zip(self.shape, new_shape))
+            strides = tuple(0 if old == 1 else stride
+                            for old, stride in zip(self.shape, self.strides))
+            return NDArray.make(new_shape, strides=strides, device=self.device,
+                                handle=self._handle, offset=self._offset)
         ### END YOUR SOLUTION]
 
     ### Get and set elements
@@ -336,49 +349,57 @@ class NDArray:
         return slice(start, stop, step)
 
     def __getitem__(self, idxs: int | slice | tuple[int | slice, ...]) -> "NDArray":
-        """
-        The __getitem__ operator in Python allows us to access elements of our
-        array.  When passed notation such as a[1:5,:-1:2,4,:] etc, Python will
-        convert this to a tuple of slices and integers (for singletons like the
-        '4' in this example).  Slices can be a bit odd to work with (they have
-        three elements .start .stop .step), which can be None or have negative
-        entries, so for simplicity we wrote the code for you to convert these
-        to always be a tuple of slices, one of each dimension.
+            """
+            The __getitem__ operator in Python allows us to access elements of our
+            array.  When passed notation such as a[1:5,:-1:2,4,:] etc, Python will
+            convert this to a tuple of slices and integers (for singletons like the
+            '4' in this example).  Slices can be a bit odd to work with (they have
+            three elements .start .stop .step), which can be None or have negative
+            entries, so for simplicity we wrote the code for you to convert these
+            to always be a tuple of slices, one of each dimension.
 
-        For this tuple of slices, return an array that subsets the desired
-        elements.  As before, this can be done entirely through compute a new
-        shape, stride, and offset for the new "view" into the original array,
-        pointing to the same memory
+            For this tuple of slices, return an array that subsets the desired
+            elements.  As before, this can be done entirely through compute a new
+            shape, stride, and offset for the new "view" into the original array,
+            pointing to the same memory
 
-        Raises:
-            AssertionError if a slice has negative size or step, or if number
-            of slices is not equal to the number of dimension (the stub code
-            already raises all these errors.
+            Raises:
+                AssertionError if a slice has negative size or step, or if number
+                of slices is not equal to the number of dimension (the stub code
+                already raises all these errors.
 
-        Args:
-            idxs tuple: (after stub code processes), a tuple of slice elements
-            coresponding to the subset of the matrix to get
+            Args:
+                idxs tuple: (after stub code processes), a tuple of slice elements
+                coresponding to the subset of the matrix to get
 
-        Returns:
-            NDArray: a new NDArray object corresponding to the selected
-            subset of elements.  As before, this should not copy memroy but just
-            manipulate the shape/strides/offset of the new array, referecing
-            the same array as the original one.
-        """
+            Returns:
+                NDArray: a new NDArray object corresponding to the selected
+                subset of elements.  As before, this should not copy memroy but just
+                manipulate the shape/strides/offset of the new array, referecing
+                the same array as the original one.
+            """
 
-        # handle singleton as tuple, everything as slices
-        if not isinstance(idxs, tuple):
-            idxs = (idxs,)
-        slices = tuple(
-            [
-                self.process_slice(s, i) if isinstance(s, slice) else slice(s, s + 1, 1)
+            # handle singleton as tuple, everything as slices
+            if not isinstance(idxs, tuple):
+                idxs = (idxs,)
+            idxs = tuple(
+                s + self.shape[i] if isinstance(s, int) and s < 0 else s
                 for i, s in enumerate(idxs)
-            ]
-        )
-        assert len(slices) == self.ndim, "Need indexes equal to number of dimensions"
+            )
+            slices = tuple(
+                [
+                    self.process_slice(s, i) if isinstance(s, slice) else slice(s, s + 1, 1)
+                    for i, s in enumerate(idxs)
+                ]
+            )
+            assert len(slices) == self.ndim, "Need indexes equal to number of dimensions"
 
-        ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+            ### BEGIN YOUR SOLUTION
+            shape = tuple((sl.stop - sl.start + sl.step - 1) // sl.step for sl in slices)
+            strides = tuple(stride * sl.step for stride, sl in zip(self.strides, slices))
+            offset = self._offset + builtins.sum(stride * sl.start for stride, sl in zip(self.strides, slices))
+            return NDArray.make(shape, strides=strides, device=self.device,
+                                handle=self._handle, offset=offset)
         ### END YOUR SOLUTION
 
     def __setitem__(self, idxs: int | slice | tuple[int | slice, ...], other: Union["NDArray", float]) -> None:
