@@ -44,7 +44,12 @@ class LanguageModel(nn.Module):
         """
         super(LanguageModel, self).__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.hidden_size = hidden_size
+        self.embedding = nn.Embedding(output_size, embedding_size, device=device, dtype=dtype)
+        if seq_model not in ("rnn", "lstm"):
+            raise ValueError("seq_model must be rnn or lstm")
+        self.seq_model = (nn.RNN if seq_model == "rnn" else nn.LSTM)(embedding_size, hidden_size, num_layers=num_layers, device=device, dtype=dtype)
+        self.linear = nn.Linear(hidden_size, output_size, device=device, dtype=dtype)
         ### END YOUR SOLUTION
 
     def forward(self, x, h=None):
@@ -61,7 +66,8 @@ class LanguageModel(nn.Module):
             else h is tuple of (h0, c0), each of shape (num_layers, bs, hidden_size)
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        output, hidden = self.seq_model(self.embedding(x), h)
+        return self.linear(output.reshape((x.shape[0]*x.shape[1], self.hidden_size))), hidden
         ### END YOUR SOLUTION
 
 

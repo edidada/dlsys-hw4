@@ -14,7 +14,7 @@ class Sigmoid(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return ops.exp(-ops.logsumexp(ops.stack((init.zeros_like(x), -x), axis=0), axes=(0,)))
         ### END YOUR SOLUTION
 
 class RNNCell(Module):
@@ -38,7 +38,15 @@ class RNNCell(Module):
         """
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.input_size, self.hidden_size = input_size, hidden_size
+        bound = 1 / np.sqrt(hidden_size)
+        self.W_ih = Parameter(init.rand(input_size,1*hidden_size,low=-bound,high=bound,device=device,dtype=dtype))
+        self.W_hh = Parameter(init.rand(hidden_size,1*hidden_size,low=-bound,high=bound,device=device,dtype=dtype))
+        self.bias_ih = Parameter(init.rand(1*hidden_size,low=-bound,high=bound,device=device,dtype=dtype)) if bias else None
+        self.bias_hh = Parameter(init.rand(1*hidden_size,low=-bound,high=bound,device=device,dtype=dtype)) if bias else None
+        if nonlinearity not in ("tanh", "relu"):
+            raise ValueError("unsupported RNN nonlinearity")
+        self.nonlinearity = nonlinearity
         ### END YOUR SOLUTION
 
     def forward(self, X, h=None):
@@ -53,7 +61,13 @@ class RNNCell(Module):
             for each element in the batch.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if h is None:
+            h = init.zeros(X.shape[0], self.hidden_size, device=X.device, dtype=X.dtype)
+        value = X @ self.W_ih + h @ self.W_hh
+        if self.bias_ih is not None:
+            value = value + self.bias_ih.reshape((1,self.hidden_size)).broadcast_to(value.shape)
+            value = value + self.bias_hh.reshape((1,self.hidden_size)).broadcast_to(value.shape)
+        return ops.tanh(value) if self.nonlinearity == "tanh" else ops.relu(value)
         ### END YOUR SOLUTION
 
 
@@ -82,7 +96,11 @@ class RNN(Module):
         """
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if num_layers <= 0:
+            raise ValueError("num_layers must be positive")
+        self.hidden_size, self.num_layers = hidden_size, num_layers
+        self.rnn_cells = [RNNCell(input_size if layer == 0 else hidden_size, hidden_size,
+                                 bias, nonlinearity, device, dtype) for layer in range(num_layers)]
         ### END YOUR SOLUTION
 
     def forward(self, X, h0=None):
@@ -98,7 +116,14 @@ class RNN(Module):
         h_n of shape (num_layers, bs, hidden_size) containing the final hidden state for each element in the batch.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        states = list(ops.split(h0,0)) if h0 is not None else [None]*self.num_layers
+        outputs = []
+        for value in ops.split(X,0):
+            for layer, cell in enumerate(self.rnn_cells):
+                states[layer] = cell(value, states[layer])
+                value = states[layer]
+            outputs.append(value)
+        return ops.stack(outputs,0), ops.stack(states,0)
         ### END YOUR SOLUTION
 
 
@@ -122,7 +147,12 @@ class LSTMCell(Module):
         """
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.input_size, self.hidden_size = input_size, hidden_size
+        bound = 1 / np.sqrt(hidden_size)
+        self.W_ih = Parameter(init.rand(input_size,4*hidden_size,low=-bound,high=bound,device=device,dtype=dtype))
+        self.W_hh = Parameter(init.rand(hidden_size,4*hidden_size,low=-bound,high=bound,device=device,dtype=dtype))
+        self.bias_ih = Parameter(init.rand(4*hidden_size,low=-bound,high=bound,device=device,dtype=dtype)) if bias else None
+        self.bias_hh = Parameter(init.rand(4*hidden_size,low=-bound,high=bound,device=device,dtype=dtype)) if bias else None
         ### END YOUR SOLUTION
 
 
@@ -143,7 +173,19 @@ class LSTMCell(Module):
             element in the batch.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if h is None:
+            hidden = init.zeros(X.shape[0],self.hidden_size,device=X.device,dtype=X.dtype)
+            state = init.zeros(X.shape[0],self.hidden_size,device=X.device,dtype=X.dtype)
+        else:
+            hidden, state = h
+        value = X @ self.W_ih + hidden @ self.W_hh
+        if self.bias_ih is not None:
+            value = value + self.bias_ih.reshape((1,4*self.hidden_size)).broadcast_to(value.shape)
+            value = value + self.bias_hh.reshape((1,4*self.hidden_size)).broadcast_to(value.shape)
+        i, f, g, o = ops.split(value.reshape((X.shape[0],4,self.hidden_size)),1)
+        sigmoid = Sigmoid()
+        state = sigmoid(f)*state + sigmoid(i)*ops.tanh(g)
+        return sigmoid(o)*ops.tanh(state), state
         ### END YOUR SOLUTION
 
 
@@ -171,7 +213,11 @@ class LSTM(Module):
             of shape (4*hidden_size,).
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if num_layers <= 0:
+            raise ValueError("num_layers must be positive")
+        self.hidden_size, self.num_layers = hidden_size, num_layers
+        self.lstm_cells = [LSTMCell(input_size if layer == 0 else hidden_size, hidden_size,
+                                   bias, device, dtype) for layer in range(num_layers)]
         ### END YOUR SOLUTION
 
     def forward(self, X, h=None):
@@ -192,7 +238,16 @@ class LSTM(Module):
             h_n of shape (num_layers, bs, hidden_size) containing the final hidden cell state for each element in the batch.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        hidden = list(ops.split(h[0],0)) if h is not None else [None]*self.num_layers
+        states = list(ops.split(h[1],0)) if h is not None else [None]*self.num_layers
+        outputs = []
+        for value in ops.split(X,0):
+            for layer, cell in enumerate(self.lstm_cells):
+                initial = None if hidden[layer] is None else (hidden[layer],states[layer])
+                hidden[layer],states[layer] = cell(value,initial)
+                value = hidden[layer]
+            outputs.append(value)
+        return ops.stack(outputs,0), (ops.stack(hidden,0),ops.stack(states,0))
         ### END YOUR SOLUTION
 
 class Embedding(Module):
@@ -210,7 +265,8 @@ class Embedding(Module):
             initialized from N(0, 1).
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.num_embeddings, self.embedding_dim = num_embeddings, embedding_dim
+        self.weight = Parameter(init.randn(num_embeddings, embedding_dim, device=device, dtype=dtype))
         ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
@@ -224,5 +280,7 @@ class Embedding(Module):
         output of shape (seq_len, bs, embedding_dim)
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        one_hot = init.one_hot(self.num_embeddings, x, device=x.device, dtype=self.weight.dtype)
+        count = int(np.prod(x.shape))
+        return (one_hot.reshape((count,self.num_embeddings)) @ self.weight).reshape(x.shape+(self.embedding_dim,))
         ### END YOUR SOLUTION

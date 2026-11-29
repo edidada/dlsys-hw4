@@ -206,7 +206,30 @@ def epoch_general_ptb(data, model, seq_len=40, loss_fn=nn.SoftmaxLoss(), opt=Non
     """
     np.random.seed(4)
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    if seq_len <= 0:
+        raise ValueError("seq_len must be positive")
+    model.eval() if opt is None else model.train()
+    hidden = None
+    correct, count, total_loss = 0, 0, 0.0
+    for index in range(0,len(data)-1,seq_len):
+        X,y = ndl.data.get_batch(data,index,seq_len,device=device,dtype=dtype)
+        if opt is not None:
+            opt.reset_grad()
+        logits,hidden = model(X,hidden)
+        loss = loss_fn(logits,y)
+        size = y.shape[0]
+        correct += int(np.sum(logits.numpy().argmax(axis=1) == y.numpy()))
+        total_loss += float(loss.numpy().reshape(-1)[0]) * size
+        count += size
+        if opt is not None:
+            loss.backward()
+            if clip is not None:
+                opt.clip_grad_norm(clip)
+            opt.step()
+        hidden = tuple(value.detach() for value in hidden) if isinstance(hidden,tuple) else hidden.detach()
+    if count == 0:
+        raise ValueError("PTB data must contain next-token targets")
+    return correct/count, total_loss/count
     ### END YOUR SOLUTION
 
 
@@ -233,7 +256,14 @@ def train_ptb(model, data, seq_len=40, n_epochs=1, optimizer=ndl.optim.SGD,
     """
     np.random.seed(4)
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    if n_epochs <= 0:
+        raise ValueError("n_epochs must be positive")
+    opt = optimizer(model.parameters(),lr=lr,weight_decay=weight_decay)
+    criterion = loss_fn()
+    for epoch_index in range(n_epochs):
+        accuracy,loss = epoch_general_ptb(data,model,seq_len,criterion,opt,clip,device,dtype)
+        print(f"epoch={epoch_index} accuracy={accuracy:.8f} loss={loss:.8f}",flush=True)
+    return accuracy,loss
     ### END YOUR SOLUTION
 
 def evaluate_ptb(model, data, seq_len=40, loss_fn=nn.SoftmaxLoss,
@@ -253,7 +283,7 @@ def evaluate_ptb(model, data, seq_len=40, loss_fn=nn.SoftmaxLoss,
     """
     np.random.seed(4)
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    return epoch_general_ptb(data,model,seq_len,loss_fn(),device=device,dtype=dtype)
     ### END YOUR SOLUTION
 
 ### CODE BELOW IS FOR ILLUSTRATION, YOU DO NOT NEED TO EDIT
