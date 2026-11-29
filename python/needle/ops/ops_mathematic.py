@@ -409,12 +409,12 @@ class Flip(TensorOp):
 
     def compute(self, a):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return a.flip(self.axes)
         ### END YOUR SOLUTION
 
     def gradient(self, out_grad, node):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return flip(out_grad, self.axes)
         ### END YOUR SOLUTION
 
 
@@ -429,12 +429,20 @@ class Dilate(TensorOp):
 
     def compute(self, a):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if self.dilation < 0:
+            raise ValueError("dilation must be nonnegative")
+        axes = tuple(axis % len(a.shape) for axis in self.axes)
+        factor = self.dilation + 1
+        shape = tuple(size * factor if axis in axes else size for axis, size in enumerate(a.shape))
+        out = array_api.full(shape, 0, device=a.device)
+        index = tuple(slice(0, size, factor if axis in axes else 1) for axis, size in enumerate(shape))
+        out[index] = a
+        return out
         ### END YOUR SOLUTION
 
     def gradient(self, out_grad, node):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return undilate(out_grad, self.axes, self.dilation)
         ### END YOUR SOLUTION
 
 
@@ -449,12 +457,15 @@ class UnDilate(TensorOp):
 
     def compute(self, a):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        axes = tuple(axis % len(a.shape) for axis in self.axes)
+        return a[tuple(slice(0, size, self.dilation + 1 if axis in axes else 1)
+                       for axis, size in enumerate(a.shape))].compact()
         ### END YOUR SOLUTION
 
     def gradient(self, out_grad, node):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        expanded = dilate(out_grad, self.axes, self.dilation)
+        return _Slice(tuple(slice(0, size) for size in node.inputs[0].shape))(expanded)
         ### END YOUR SOLUTION
 
 
@@ -469,12 +480,46 @@ class Conv(TensorOp):
 
     def compute(self, A, B):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if len(A.shape) != 4 or len(B.shape) != 4 or A.shape[3] != B.shape[2]:
+            raise ValueError("conv requires NHWC input and HWIO kernel")
+        ph, pw = (self.padding, self.padding) if isinstance(self.padding, int) else self.padding
+        if self.stride <= 0 or ph < 0 or pw < 0:
+            raise ValueError("invalid convolution stride or padding")
+        A = A.pad(((0,0),(ph,ph),(pw,pw),(0,0)))
+        n, height, width, channels = A.shape
+        kh, kw, _, outputs = B.shape
+        oh, ow = (height-kh)//self.stride+1, (width-kw)//self.stride+1
+        if oh <= 0 or ow <= 0:
+            raise ValueError("kernel larger than padded input")
+        ns, hs, ws, cs = A.strides
+        patches = A.as_strided((n,oh,ow,kh,kw,channels),
+                               (ns,hs*self.stride,ws*self.stride,hs,ws,cs)).compact()
+        return (patches.reshape((n*oh*ow, kh*kw*channels)) @
+                B.compact().reshape((kh*kw*channels, outputs))).reshape((n,oh,ow,outputs))
         ### END YOUR SOLUTION
 
     def gradient(self, out_grad, node):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        A, B = node.inputs
+        n, height, width, channels = A.shape
+        kh, kw, _, outputs = B.shape
+        ph, pw = (self.padding, self.padding) if isinstance(self.padding, int) else self.padding
+        expanded = dilate(out_grad, (1,2), self.stride-1) if self.stride > 1 else out_grad
+        gh = (out_grad.shape[1]-1)*self.stride+1
+        gw = (out_grad.shape[2]-1)*self.stride+1
+        expanded = _Slice((slice(0,n),slice(0,gh),slice(0,gw),slice(0,outputs)))(expanded)
+        flipped = transpose(flip(B, (0,1)), (2,3))
+        full = Conv(1, (kh-1,kw-1))(expanded, flipped)
+        remh, remw = height+2*ph-full.shape[1], width+2*pw-full.shape[2]
+        full = _Pad(((0,0),(0,remh),(0,remw),(0,0)))(full)
+        grad_a = _Slice((slice(0,n),slice(ph,ph+height),slice(pw,pw+width),slice(0,channels)))(full)
+        padded = _Pad(((0,0),(ph,ph),(pw,pw),(0,0)))(A)
+        left = transpose(padded, (0,3))
+        right = transpose(transpose(expanded, (0,1)), (1,2))
+        raw = Conv(1,0)(left, right)
+        raw = _Slice((slice(0,channels),slice(0,kh),slice(0,kw),slice(0,outputs)))(raw)
+        grad_b = transpose(transpose(raw, (0,1)), (1,2))
+        return grad_a, grad_b
         ### END YOUR SOLUTION
 
 
@@ -492,3 +537,28 @@ def _sum_to_shape(gradient, shape):
     if axes:
         gradient = summation(gradient, axes)
     return reshape(gradient, shape)
+
+
+class _Slice(TensorOp):
+    """Contiguous slicing with a differentiable zero-padding adjoint."""
+    def __init__(self, slices):
+        self.slices = slices
+
+    def compute(self, a):
+        return a[self.slices].compact()
+
+    def gradient(self, out_grad, node):
+        pads = tuple((sl.start, size-sl.stop) for sl, size in zip(self.slices, node.inputs[0].shape))
+        return _Pad(pads)(out_grad)
+
+
+class _Pad(TensorOp):
+    def __init__(self, pads):
+        self.pads = pads
+
+    def compute(self, a):
+        return a.pad(self.pads)
+
+    def gradient(self, out_grad, node):
+        slices = tuple(slice(left, left+size) for (left, right), size in zip(self.pads, node.inputs[0].shape))
+        return _Slice(slices)(out_grad)

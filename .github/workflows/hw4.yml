@@ -34,6 +34,10 @@ jobs:
         run: |
           set -o pipefail
           python -m pytest tests/hw4/test_nd_backend.py -v -rs --junitxml=results/nd-tests.xml | tee results/nd-tests.log
+      - name: Original convolution and gradient tests (training pending)
+        run: |
+          set -o pipefail
+          python -m pytest tests/hw4/test_conv.py -k 'not train_cifar10' -v -rs --junitxml=results/conv-tests.xml | tee results/conv-tests.log
       - name: Download complete public datasets
         run: |
           mkdir -p data/ptb

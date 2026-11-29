@@ -609,22 +609,24 @@ class NDArray:
         return out
 
     def flip(self, axes: tuple[int, ...]) -> "NDArray":
-        """
-        Flip this ndarray along the specified axes.
-        Note: compact() before returning.
-        """
-        ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        axes = tuple(axis % self.ndim for axis in axes)
+        strides = list(self.strides)
+        offset = self._offset
+        for axis in set(axes):
+            offset += (self.shape[axis] - 1) * strides[axis]
+            strides[axis] = -strides[axis]
+        return NDArray.make(self.shape, strides=tuple(strides), device=self.device,
+                            handle=self._handle, offset=offset).compact()
         ### END YOUR SOLUTION
 
     def pad(self, axes: tuple[tuple[int, int], ...]) -> "NDArray":
-        """
-        Pad this ndarray by zeros by the specified amount in `axes`,
-        which lists for _all_ axes the left and right padding amount, e.g.,
-        axes = ( (0, 0), (1, 1), (0, 0)) pads the middle axis with a 0 on the left and right side.
-        """
-        ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if len(axes) != self.ndim or any(left < 0 or right < 0 for left, right in axes):
+            raise ValueError("padding must contain nonnegative pairs for every axis")
+        shape = tuple(size + left + right for size, (left, right) in zip(self.shape, axes))
+        out = NDArray.make(shape, device=self.device)
+        out.fill(0)
+        out[tuple(slice(left, left + size) for size, (left, right) in zip(self.shape, axes))] = self
+        return out
         ### END YOUR SOLUTION
 
 def array(a: Any, dtype: str = "float32", device: BackendDevice | None = None) -> NDArray:

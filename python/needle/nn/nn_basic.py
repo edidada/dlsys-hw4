@@ -86,26 +86,29 @@ class Linear(Module):
         self.out_features = out_features
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.kaiming_uniform(in_features, out_features, device=device, dtype=dtype))
+        self.bias = (Parameter(init.kaiming_uniform(out_features, 1, device=device, dtype=dtype)
+                               .reshape((out_features,))) if bias else None)
         ### END YOUR SOLUTION
 
     def forward(self, X: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        output = X @ self.weight
+        return output + self.bias.broadcast_to(output.shape) if self.bias is not None else output
         ### END YOUR SOLUTION
 
 
 class Flatten(Module):
     def forward(self, X: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return X.reshape((X.shape[0], int(np.prod(X.shape[1:]))))
         ### END YOUR SOLUTION
 
 
 class ReLU(Module):
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return ops.relu(x)
         ### END YOUR SOLUTION
 
 class Sequential(Module):
@@ -115,14 +118,17 @@ class Sequential(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        for module in self.modules:
+            x = module(x)
+        return x
         ### END YOUR SOLUTION
 
 
 class SoftmaxLoss(Module):
     def forward(self, logits: Tensor, y: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        one_hot = init.one_hot(logits.shape[1], y, device=logits.device, dtype=logits.dtype)
+        return (ops.logsumexp(logits, axes=(1,)) - (logits * one_hot).sum(axes=(1,))).sum() / logits.shape[0]
         ### END YOUR SOLUTION
 
 
@@ -133,12 +139,26 @@ class BatchNorm1d(Module):
         self.eps = eps
         self.momentum = momentum
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.ones(dim, device=device, dtype=dtype))
+        self.bias = Parameter(init.zeros(dim, device=device, dtype=dtype))
+        self.running_mean = init.zeros(dim, device=device, dtype=dtype)
+        self.running_var = init.ones(dim, device=device, dtype=dtype)
         ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if self.training:
+            mean = x.sum(axes=(0,)) / x.shape[0]
+            centered = x - mean.reshape((1, self.dim)).broadcast_to(x.shape)
+            variance = (centered ** 2).sum(axes=(0,)) / x.shape[0]
+            self.running_mean = ((1 - self.momentum) * self.running_mean + self.momentum * mean).detach()
+            self.running_var = ((1 - self.momentum) * self.running_var + self.momentum * variance).detach()
+        else:
+            mean, variance = self.running_mean, self.running_var
+            centered = x - mean.reshape((1, self.dim)).broadcast_to(x.shape)
+        normalized = centered / ((variance + self.eps) ** 0.5).reshape((1, self.dim)).broadcast_to(x.shape)
+        return (normalized * self.weight.reshape((1, self.dim)).broadcast_to(x.shape)
+                + self.bias.reshape((1, self.dim)).broadcast_to(x.shape))
         ### END YOUR SOLUTION
 
 class BatchNorm2d(BatchNorm1d):
@@ -159,12 +179,18 @@ class LayerNorm1d(Module):
         self.dim = dim
         self.eps = eps
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.ones(dim, device=device, dtype=dtype))
+        self.bias = Parameter(init.zeros(dim, device=device, dtype=dtype))
         ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        mean = (x.sum(axes=(1,)) / self.dim).reshape((x.shape[0], 1)).broadcast_to(x.shape)
+        centered = x - mean
+        variance = (centered ** 2).sum(axes=(1,)) / self.dim
+        scale = ((variance + self.eps) ** 0.5).reshape((x.shape[0], 1)).broadcast_to(x.shape)
+        return (centered / scale * self.weight.reshape((1, self.dim)).broadcast_to(x.shape)
+                + self.bias.reshape((1, self.dim)).broadcast_to(x.shape))
         ### END YOUR SOLUTION
 
 
@@ -175,7 +201,12 @@ class Dropout(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if not self.training:
+            return x
+        if not 0 <= self.p < 1:
+            raise ValueError("dropout probability must be in [0, 1)")
+        mask = init.randb(*x.shape, p=1-self.p, device=x.device, dtype=x.dtype)
+        return x * mask / (1 - self.p)
         ### END YOUR SOLUTION
 
 
@@ -186,5 +217,5 @@ class Residual(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return self.fn(x) + x
         ### END YOUR SOLUTION

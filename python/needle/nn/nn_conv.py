@@ -28,10 +28,18 @@ class Conv(Module):
         self.stride = stride
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        fan_in = in_channels * kernel_size * kernel_size
+        self.weight = Parameter(init.kaiming_uniform(fan_in, out_channels * kernel_size * kernel_size,
+            shape=(kernel_size, kernel_size, in_channels, out_channels), device=device, dtype=dtype))
+        bound = 1 / np.sqrt(fan_in)
+        self.bias = Parameter(init.rand(out_channels, low=-bound, high=bound, device=device, dtype=dtype)) if bias else None
         ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        nhwc = x.transpose((1,2)).transpose((2,3))
+        result = ops.conv(nhwc, self.weight, stride=self.stride, padding=self.kernel_size//2)
+        if self.bias is not None:
+            result = result + self.bias.reshape((1,1,1,self.out_channels)).broadcast_to(result.shape)
+        return result.transpose((2,3)).transpose((1,2))
         ### END YOUR SOLUTION
