@@ -8,7 +8,7 @@ permissions:
 jobs:
   cpu:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       PYTHONPATH: python
       OPENBLAS_NUM_THREADS: '1'
@@ -42,11 +42,25 @@ jobs:
         run: |
           set -o pipefail
           python -m pytest tests/hw4/test_sequence_models.py -k 'not language_model_training' -v -rs --junitxml=results/sequence-tests.xml | tee results/sequence-tests.log
+      - uses: actions/cache@v4
+        with:
+          path: |
+            data/cifar-10-python.tar.gz
+            data/ptb
+          key: hw4-public-data-c58f30108f718f92721af3b95e74349a-ptb76870253-v1
       - name: Download complete public datasets
         # The standalone model tests run before downloads so network failures retain model evidence.
         run: |
           mkdir -p data/ptb
-          curl -fL --retry 2 --max-time 240 https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz -o data/cifar-10-python.tar.gz
+          set -euo pipefail
+          archive=data/cifar-10-python.tar.gz
+          if ! echo "c58f30108f718f92721af3b95e74349a  $archive" | md5sum -c -; then
+            # Preserve partial bytes across bounded attempts on the official source.
+            for attempt in 1 2 3; do
+              if curl -fL -C - --connect-timeout 30 --max-time 900 https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz -o "$archive"; then break; fi
+              if [[ "$attempt" == 3 ]]; then exit 1; fi
+            done
+          fi
           echo 'c58f30108f718f92721af3b95e74349a  data/cifar-10-python.tar.gz' | md5sum -c -
           tar -xzf data/cifar-10-python.tar.gz -C data
           for split in train test valid; do
