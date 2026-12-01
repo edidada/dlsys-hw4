@@ -8,7 +8,7 @@ permissions:
 jobs:
   cpu:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       PYTHONPATH: python
       OPENBLAS_NUM_THREADS: '1'
@@ -56,9 +56,9 @@ jobs:
           archive=data/cifar-10-python.tar.gz
           if ! echo "c58f30108f718f92721af3b95e74349a  $archive" | md5sum -c -; then
             # Preserve partial bytes across bounded attempts on the official source.
-            for attempt in 1 2 3; do
+            for attempt in 1 2 3 4 5; do
               if curl -fL -C - --connect-timeout 30 --max-time 900 https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz -o "$archive"; then break; fi
-              if [[ "$attempt" == 3 ]]; then exit 1; fi
+              if [[ "$attempt" == 5 ]]; then exit 1; fi
             done
           fi
           echo 'c58f30108f718f92721af3b95e74349a  data/cifar-10-python.tar.gz' | md5sum -c -
