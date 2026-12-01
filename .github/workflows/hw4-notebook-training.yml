@@ -1,5 +1,8 @@
 name: CMU DLSys HW4 exact notebook training
 on:
+  push:
+    branches: [edidada/hw4]
+    paths: ['.github/workflows/hw4-notebook-training.yml']
   workflow_dispatch:
 permissions:
   contents: read
